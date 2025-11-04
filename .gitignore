@@ -1,0 +1,6 @@
+.idea
+.vscode
+.venv
+tmp/
+__pycache__
+*.pyc
