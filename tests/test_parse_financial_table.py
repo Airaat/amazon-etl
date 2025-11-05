@@ -209,7 +209,8 @@ class TestParseFinancialTable:
                     ('Investing activities', '49833', '94342'),
                     ('Financing activities', '15879', '11812')]
 
-        assert parse_financial_table(self.sample) == expected
+        result = parse_financial_table(self.sample)
+        assert result == expected
 
     def test_parse_financial_table_two(self):
         expected = [(' ', '2023', '2024'),
@@ -234,7 +235,8 @@ class TestParseFinancialTable:
                     ('AWS', '16', '17'),
                     ('Consolidated', '100', '100')]
 
-        assert parse_financial_table(self.sample2) == expected
+        result = parse_financial_table(self.sample2)
+        assert result == expected
 
     def test_hard_parse_financial_table(self):
         expected = [(' ', '2022', '2023', '2024'),
@@ -252,4 +254,5 @@ class TestParseFinancialTable:
                     ('Property and equipment derecognized after the construction period of build-to-suit lease', None),
                     ('arrangements, with the associated leases recognized as operating', '5158', '1374')]
 
-        assert parse_financial_table(self.sample3) == expected
+        result = parse_financial_table(self.sample3)
+        assert result == expected
