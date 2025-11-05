@@ -1,8 +1,9 @@
 import gc
 import multiprocessing
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
+from tqdm import tqdm
 from pytesseract import image_to_string
 
 from config import OUTPUT_DIR
@@ -69,17 +70,28 @@ def process_images(data, batch_size=32, max_workers=None):
     if max_workers is None:
         max_workers = multiprocessing.cpu_count() - 1
 
-    for idx, batch in batch_generator(data, batch_size):
-        dir = create_directory(idx, batch_size)
+    total = len(data)
+    with tqdm(
+        total=total,
+        desc="Processing PDF pages",
+        unit="page",
+        bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}]",
+    ) as main_pbar:
 
-        args = [(img, dir, i + batch_size * idx) for i, img in enumerate(batch)]
+        for idx, batch in batch_generator(data, batch_size):
+            dir = create_directory(idx, batch_size)
+            args = [(img, dir, i + batch_size * idx) for i, img in enumerate(batch)]
 
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
-            results = list(executor.map(process_single_image, args))
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                future_to_arg = {
+                    executor.submit(process_single_image, arg): arg for arg in args
+                }
 
-        for result in results:
-            if result:
-                save_results(result)
+                for future in as_completed(future_to_arg):
+                    result = future.result()
+                    if result:
+                        save_results(result)
+                    main_pbar.update(1)
 
         del batch
         gc.collect()
