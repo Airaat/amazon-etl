@@ -1,20 +1,26 @@
-from pathlib import Path
+import gc
+import multiprocessing
+from concurrent.futures import ThreadPoolExecutor
+
 import pandas as pd
 from pytesseract import image_to_string
+
+from config import OUTPUT_DIR
 from parsers import parse_people_table, parse_financial_table
-from concurrent.futures import ThreadPoolExecutor
-import multiprocessing
+
+
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def batch_generator(data, batch_size):
     for i in range(0, len(data), batch_size):
-        yield i // batch_size, data[i : i + batch_size]
+        yield i // batch_size, data[i: i + batch_size]
 
 
 def create_directory(num, range_size):
     start = num * range_size
     end = (num + 1) * range_size
-    path = Path(f"pages_{start}-{end}/")
+    path = OUTPUT_DIR / f"pages_{start}-{end}/"
     path.mkdir(exist_ok=True)
     return path
 
@@ -38,11 +44,11 @@ def process_single_image(args):
 
     people = parse_people_table(raw_text)
     if people:
-        results['people'] = people
+        results["people"] = people
 
     finance = parse_financial_table(raw_text)
     if finance:
-        results['finance'] = finance
+        results["finance"] = finance
 
     return results, target_dir, num
 
@@ -50,18 +56,18 @@ def process_single_image(args):
 def save_results(args):
     results, target_dir, num = args
 
-    if results.get('people'):
+    if results.get("people"):
         people_path = target_dir / f"people-{num:02d}.csv"
-        export_table(results.get('people'), people_path)
+        export_table(results.get("people"), people_path)
 
-    if results.get('finance'):
+    if results.get("finance"):
         finance_path = target_dir / f"finance-{num:02d}.csv"
-        export_table(results.get('finance'), finance_path)
+        export_table(results.get("finance"), finance_path)
 
 
 def process_images(data, batch_size=32, max_workers=None):
     if max_workers is None:
-        max_workers = multiprocessing.cpu_count - 1
+        max_workers = multiprocessing.cpu_count() - 1
 
     for idx, batch in batch_generator(data, batch_size):
         dir = create_directory(idx, batch_size)
@@ -74,3 +80,6 @@ def process_images(data, batch_size=32, max_workers=None):
         for result in results:
             if result:
                 save_results(result)
+
+        del batch
+        gc.collect()
