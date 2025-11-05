@@ -2,9 +2,11 @@ from pathlib import Path
 import pandas as pd
 from pytesseract import image_to_string
 from parsers import parse_people_table, parse_financial_table
+from concurrent.futures import ThreadPoolExecutor
+import multiprocessing
 
 
-def batch_generator(data, batch_size=32):
+def batch_generator(data, batch_size):
     for i in range(0, len(data), batch_size):
         yield i // batch_size, data[i : i + batch_size]
 
@@ -18,32 +20,57 @@ def create_directory(num, range_size):
 
 
 def export_table(data, dir):
-    df = pd.DataFrame(data)
-    df.to_csv(dir)
+    if data:
+        df = pd.DataFrame(data)
+        df.to_csv(dir, index=False)
 
 
-def process_image(img, target_dir, num):
+def process_single_image(args):
+    img, target_dir, num = args
     raw_text = image_to_string(img)
     if not raw_text:
-        return
+        return None
 
     text_path = target_dir / f"{num:02d}.txt"
     text_path.write_text(raw_text)
 
+    results = {}
+
     people = parse_people_table(raw_text)
     if people:
-        people_path = target_dir / f"people-{num:02d}.csv"
-        export_table(people, people_path)
+        results['people'] = people
 
     finance = parse_financial_table(raw_text)
     if finance:
+        results['finance'] = finance
+
+    return results, target_dir, num
+
+
+def save_results(args):
+    results, target_dir, num = args
+
+    if results.get('people'):
+        people_path = target_dir / f"people-{num:02d}.csv"
+        export_table(results.get('people'), people_path)
+
+    if results.get('finance'):
         finance_path = target_dir / f"finance-{num:02d}.csv"
-        export_table(finance, finance_path)
+        export_table(results.get('finance'), finance_path)
 
 
-def process_images(data, batch_size=32):
-    for idx, batch in batch_generator(data):
+def process_images(data, batch_size=32, max_workers=None):
+    if max_workers is None:
+        max_workers = multiprocessing.cpu_count - 1
+
+    for idx, batch in batch_generator(data, batch_size):
         dir = create_directory(idx, batch_size)
-        for num, img in enumerate(batch):
-            num += batch_size * idx
-            process_image(img, dir, num)
+
+        args = [(img, dir, i + batch_size * idx) for i, img in enumerate(batch)]
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            results = list(executor.map(process_single_image, args))
+
+        for result in results:
+            if result:
+                save_results(result)
