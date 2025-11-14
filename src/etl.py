@@ -93,5 +93,5 @@ def process_images(data, batch_size=32, max_workers=None):
                         save_results(result)
                     main_pbar.update(1)
 
-        del batch
-        gc.collect()
+            del batch
+            gc.collect()
